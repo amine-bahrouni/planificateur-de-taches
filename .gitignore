@@ -1,0 +1,11 @@
+# Executables
+*.exe
+
+# Object files
+*.o
+
+# Runtime data
+activities.txt
+
+# Test artifacts
+test_activities.txt
