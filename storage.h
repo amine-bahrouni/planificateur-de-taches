@@ -3,12 +3,13 @@
 
 #include "activity.h"
 
-#define DEFAULT_DATA_FILE "activities.txt"
+#define DATA_FILE "activities.txt"
 
-/* Sauvegarde la liste complète dans un fichier texte formaté */
-int saveActivitiesToFile(const ActivityList *list, const char *filename);
+/* Ecrit dans un fichier temporaire puis le renomme : 1 si succes. */
+int saveActivities(const ActivityList *l, const char *file);
 
-/* Charge les activités depuis un fichier texte (renvoie le nombre d'activités lues) */
-int loadActivitiesFromFile(ActivityList *list, const char *filename);
+/* Retourne le nombre d'activites chargees (0 si le fichier n'existe pas).
+   *ignored recoit le nombre de lignes invalides ignorees. */
+int loadActivities(ActivityList *l, const char *file, int *ignored);
 
-#endif /* STORAGE_H */
+#endif

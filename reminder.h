@@ -3,30 +3,16 @@
 
 #include "activity.h"
 
-typedef struct ReminderNode {
-    Activity            data;
-    struct ReminderNode *next;
-} ReminderNode;
+/* File FIFO (liste chainee) des rappels. Initialiser avec {0}. */
+typedef struct QueueNode { Activity data; struct QueueNode *next; } QueueNode;
+typedef struct { QueueNode *front, *rear; int count; } ReminderQueue;
 
-typedef struct {
-    ReminderNode *front;
-    ReminderNode *rear;
-    int           count;
-} ReminderQueue;
+int  enqueue(ReminderQueue *q, const Activity *a);
+int  dequeue(ReminderQueue *q, Activity *out);
+void queue_clear(ReminderQueue *q);
 
-void reminder_queue_init(ReminderQueue *q);
-void reminder_queue_clear(ReminderQueue *q);
+/* Vide la file puis enfile les activites non terminees / non annulees,
+   dans l'ordre chronologique. Retourne le nombre d'elements. */
+int  queue_build(ReminderQueue *q, const ActivityList *l);
 
-/* Enfile une copie de l'activite. Retourne 1 si succes, 0 sinon. */
-int reminder_enqueue(ReminderQueue *q, const Activity *a);
-
-/* Defile. Retourne 0 si la file est vide. */
-int reminder_dequeue(ReminderQueue *q, Activity *out);
-
-/* Reconstruit la file : activites non terminees et non annulees,
-   triees par date puis heure. Retourne le nombre d'elements enfiles. */
-int reminder_queue_build(ReminderQueue *q, const ActivityList *list);
-
-int reminder_queue_count(const ReminderQueue *q);
-
-#endif /* REMINDER_H */
+#endif

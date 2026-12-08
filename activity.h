@@ -1,69 +1,40 @@
 #ifndef ACTIVITY_H
 #define ACTIVITY_H
 
-#include "date_utils.h"
+#include "date.h"
 
 #define TITLE_LEN 100
 #define DESC_LEN  256
 
-typedef enum {
-    TYPE_TASK = 1,
-    TYPE_APPOINTMENT = 2
-} ActivityType;
-
-typedef enum {
-    PRIORITY_LOW = 1,
-    PRIORITY_MEDIUM = 2,
-    PRIORITY_HIGH = 3
-} Priority;
-
-typedef enum {
-    STATUS_PLANNED = 1,
-    STATUS_IN_PROGRESS = 2,
-    STATUS_DONE = 3,
-    STATUS_CANCELLED = 4
-} Status;
+enum { TYPE_TASK = 1, TYPE_APPOINTMENT };
+enum { PRIORITY_LOW = 1, PRIORITY_MEDIUM, PRIORITY_HIGH };
+enum { STATUS_PLANNED = 1, STATUS_IN_PROGRESS, STATUS_DONE, STATUS_CANCELLED };
 
 typedef struct {
-    int          id;
-    ActivityType type;
-    char         title[TITLE_LEN];
-    char         description[DESC_LEN];
-    Date         date;
-    Time         start;
-    int          duration;      /* duree en minutes */
-    Priority     priority;
-    Status       status;
+    int  id, type;
+    char title[TITLE_LEN];
+    char description[DESC_LEN];
+    Date date;
+    Time start;
+    int  duration;              /* minutes (1 a 1440) */
+    int  priority, status;
 } Activity;
 
-/* Tableau dynamique (realloc automatique) */
+/* Tableau dynamique (capacite doublee par realloc). Initialiser avec {0}. */
 typedef struct {
     Activity *items;
-    int       count;
-    int       capacity;
-    int       nextId;
+    int count, capacity, lastId;
 } ActivityList;
 
-/* Gestion de la memoire de la liste */
-ActivityList *createActivityList(int initialCapacity);
-void freeActivityList(ActivityList *list);
-int addActivity(ActivityList *list, Activity act);
-int removeActivity(ActivityList *list, int id);
-Activity *findActivityById(ActivityList *list, int id);
+int  addActivity(ActivityList *l, Activity a);   /* retourne l'ID, -1 si memoire insuffisante */
+int  removeActivity(ActivityList *l, int id);
+Activity *findActivity(ActivityList *l, int id);
+void sortActivities(ActivityList *l);            /* ordre chronologique */
+void freeList(ActivityList *l);
 
-/* Conversions chaînes pour l'affichage */
-const char *activityTypeToString(ActivityType type);
-const char *priorityToString(Priority p);
-const char *statusToString(Status s);
+/* Regles metier */
+int isDelayed(const Activity *a, Date d, Time t);
+int hasConflict(const Activity *a, const Activity *b);
+const Activity *findDuplicate(const ActivityList *l, const Activity *a);   /* meme titre, date et heure */
 
-/* Calcul heure de fin */
-Time getEndTime(Time start, int durationMinutes);
-
-/* Verifications metier */
-int isActivityDelayed(const Activity *act, Date nowDate, Time nowTime);
-int checkConflict(const Activity *a, const Activity *b);
-
-/* Tri chronologique */
-void sortActivitiesChronological(ActivityList *list);
-
-#endif /* ACTIVITY_H */
+#endif

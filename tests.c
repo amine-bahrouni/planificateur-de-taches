@@ -1,413 +1,250 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <assert.h>
-
-#include "date_utils.h"
 #include "activity.h"
+#include "reminder.h"
 #include "storage.h"
 #include "undo.h"
-#include "reminder.h"
+#include <stdio.h>
+#include <string.h>
 
-static int testCount = 0;
-static int passCount = 0;
+static int total, passed;
 
-#define RUN_TEST(name, expr) do { \
-    testCount++; \
-    if (expr) { \
-        printf("  [PASS] %s\n", name); \
-        passCount++; \
-    } else { \
-        printf("  [FAIL] %s (ligne %d)\n", name, __LINE__); \
-    } \
-} while(0)
+#define CHECK(name, expr) do { total++; \
+    if (expr) { passed++; printf("  [PASS] %s\n", name); } \
+    else printf("  [FAIL] %s (ligne %d)\n", name, __LINE__); } while (0)
 
-static void test_date_utils(void)
+static Activity act(int id, Date d, int h, int m, int dur, int status)
 {
-    printf("\n=== 1. Tests Date & Time ===\n");
-    RUN_TEST("2024 est bissextile", isLeapYear(2024) == 1);
-    RUN_TEST("2025 n'est pas bissextile", isLeapYear(2025) == 0);
-    RUN_TEST("2000 est bissextile (siecle div 400)", isLeapYear(2000) == 1);
-    RUN_TEST("2100 n'est pas bissextile (siecle non div 400)", isLeapYear(2100) == 0);
-
-    RUN_TEST("Fevrier 2024 = 29 jours", daysInMonth(2, 2024) == 29);
-    RUN_TEST("Fevrier 2025 = 28 jours", daysInMonth(2, 2025) == 28);
-    RUN_TEST("Avril = 30 jours", daysInMonth(4, 2026) == 30);
-
-    Date dValide = { 31, 12, 2026 };
-    Date dInvalide = { 31, 4, 2026 };
-    RUN_TEST("31/12/2026 est valide", isValidDate(dValide) == 1);
-    RUN_TEST("31/04/2026 est invalide", isValidDate(dInvalide) == 0);
-
-    Time tValide = { 23, 59 };
-    Time tInvalide = { 24, 0 };
-    RUN_TEST("23:59 est valide", isValidTime(tValide) == 1);
-    RUN_TEST("24:00 est invalide", isValidTime(tInvalide) == 0);
-
-    Date d1 = { 10, 5, 2026 };
-    Date d2 = { 12, 5, 2026 };
-    RUN_TEST("compareDate d1 < d2", compareDate(d1, d2) < 0);
-    RUN_TEST("isSameDate", isSameDate(d1, d1) == 1 && isSameDate(d1, d2) == 0);
-
-    /* Test semaine : 07/12/2026 est un Lundi */
-    Date lun = { 7, 12, 2026 };
-    Date ven = { 11, 12, 2026 };
-    Date lunSuiv = { 14, 12, 2026 };
-    RUN_TEST("Vendredi est dans la meme semaine que Lundi", isDateInWeek(ven, lun) == 1);
-    RUN_TEST("Lundi suivant hors semaine", isDateInWeek(lunSuiv, lun) == 0);
-    Date badDate = { 31, 2, 2026 };
-    RUN_TEST("isDateInWeek refuse une date invalide", isDateInWeek(badDate, lun) == 0);
-
-    Date epoch = { 1, 1, 1970 };
-    Date feb28 = { 28, 2, 2024 };
-    Date mar1  = { 1, 3, 2024 };
-    RUN_TEST("dateToSerial(01/01/1970) == 0", dateToSerial(epoch) == 0);
-    RUN_TEST("Ecart 28/02/2024 -> 01/03/2024 = 2 jours (bissextile)",
-             dateToSerial(mar1) - dateToSerial(feb28) == 2);
-}
-
-static void test_conflict_detection(void)
-{
-    printf("\n=== 2. Tests Detection de conflits ===\n");
-    Date d = { 10, 5, 2026 };
-
-    Activity a1 = {
-        .id = 1, .type = TYPE_APPOINTMENT, .title = "Reunion A",
-        .date = d, .start = { 10, 0 }, .duration = 60, /* 10:00 -> 11:00 */
-        .status = STATUS_PLANNED
-    };
-
-    Activity a2 = {
-        .id = 2, .type = TYPE_APPOINTMENT, .title = "Reunion B",
-        .date = d, .start = { 10, 30 }, .duration = 45, /* 10:30 -> 11:15 (chevauche a1) */
-        .status = STATUS_PLANNED
-    };
-
-    Activity a3_back_to_back = {
-        .id = 3, .type = TYPE_APPOINTMENT, .title = "Reunion C",
-        .date = d, .start = { 11, 0 }, .duration = 30, /* 11:00 -> 11:30 (consecutif, pas de conflit) */
-        .status = STATUS_PLANNED
-    };
-
-    Activity a4_cancelled = {
-        .id = 4, .type = TYPE_APPOINTMENT, .title = "Reunion Annulee",
-        .date = d, .start = { 10, 0 }, .duration = 60,
-        .status = STATUS_CANCELLED
-    };
-
-    Activity a5_other_day = {
-        .id = 5, .type = TYPE_APPOINTMENT, .title = "Reunion Autre Jour",
-        .date = { 11, 5, 2026 }, .start = { 10, 0 }, .duration = 60,
-        .status = STATUS_PLANNED
-    };
-
-    /* Activites a cheval sur minuit */
-    Activity lateNight = {
-        .id = 6, .type = TYPE_APPOINTMENT, .title = "Soiree",
-        .date = d, .start = { 23, 30 }, .duration = 120, /* 23:30 -> 01:30 le lendemain */
-        .status = STATUS_PLANNED
-    };
-    Activity earlyNextDay = {
-        .id = 7, .type = TYPE_APPOINTMENT, .title = "Petit dejeuner",
-        .date = { 11, 5, 2026 }, .start = { 0, 30 }, .duration = 30,
-        .status = STATUS_PLANNED
-    };
-    Activity endAtMidnight = {
-        .id = 8, .type = TYPE_APPOINTMENT, .title = "Veillee",
-        .date = d, .start = { 23, 0 }, .duration = 60, /* 23:00 -> 00:00 */
-        .status = STATUS_PLANNED
-    };
-    Activity startAtMidnight = {
-        .id = 9, .type = TYPE_APPOINTMENT, .title = "Early bird",
-        .date = { 11, 5, 2026 }, .start = { 0, 0 }, .duration = 60,
-        .status = STATUS_PLANNED
-    };
-
-    RUN_TEST("Chevauchement partiel -> Conflit", checkConflict(&a1, &a2) == 1);
-    RUN_TEST("Consecutif (11:00 apres 10:00-11:00) -> Pas de conflit", checkConflict(&a1, &a3_back_to_back) == 0);
-    RUN_TEST("Activite annulee -> Pas de conflit", checkConflict(&a1, &a4_cancelled) == 0);
-    RUN_TEST("Date differente -> Pas de conflit", checkConflict(&a1, &a5_other_day) == 0);
-    RUN_TEST("Meme activite avec elle-meme -> Pas de conflit", checkConflict(&a1, &a1) == 0);
-    RUN_TEST("Activite a cheval sur minuit -> Conflit avec le lendemain", checkConflict(&lateNight, &earlyNextDay) == 1);
-    RUN_TEST("Fin a minuit puis debut a minuit -> Pas de conflit", checkConflict(&endAtMidnight, &startAtMidnight) == 0);
-}
-
-static void test_delay_detection(void)
-{
-    printf("\n=== 3. Tests Detection des retards ===\n");
-    Date today = { 7, 12, 2026 };
-    Time now   = { 14, 0 };
-
-    /* Terminee hier a 15:00 mais statut = PLANNED -> RETARD */
-    Activity pastPlanned = {
-        .id = 1, .date = { 6, 12, 2026 }, .start = { 14, 0 }, .duration = 60,
-        .status = STATUS_PLANNED
-    };
-    RUN_TEST("Activite passee encore PLANNED -> RETARD", isActivityDelayed(&pastPlanned, today, now) == 1);
-
-    /* Terminee hier mais statut = DONE -> PAS DE RETARD */
-    Activity pastDone = pastPlanned;
-    pastDone.status = STATUS_DONE;
-    RUN_TEST("Activite passee terminee (DONE) -> PAS DE RETARD", isActivityDelayed(&pastDone, today, now) == 0);
-
-    /* Terminee hier mais statut = CANCELLED -> PAS DE RETARD */
-    Activity pastCancelled = pastPlanned;
-    pastCancelled.status = STATUS_CANCELLED;
-    RUN_TEST("Activite passee annulee (CANCELLED) -> PAS DE RETARD", isActivityDelayed(&pastCancelled, today, now) == 0);
-
-    /* Aujourd'hui a 13:00 fini a 13:30 (now = 14:00) -> RETARD */
-    Activity todayEarlier = {
-        .id = 2, .date = today, .start = { 13, 0 }, .duration = 30,
-        .status = STATUS_IN_PROGRESS
-    };
-    RUN_TEST("Activite aujourd'hui dont l'heure de fin est passee -> RETARD", isActivityDelayed(&todayEarlier, today, now) == 1);
-
-    /* Aujourd'hui a 15:00 (futur) -> PAS DE RETARD */
-    Activity todayFuture = {
-        .id = 3, .date = today, .start = { 15, 0 }, .duration = 60,
-        .status = STATUS_PLANNED
-    };
-    RUN_TEST("Activite future aujourd'hui -> PAS DE RETARD", isActivityDelayed(&todayFuture, today, now) == 0);
-
-    /* Activite de la veille qui se termine a 01:00 aujourd'hui */
-    Activity overnight = {
-        .id = 4, .date = { 6, 12, 2026 }, .start = { 23, 0 }, .duration = 120,
-        .status = STATUS_PLANNED
-    };
-    Time justAfterMidnight = { 0, 30 };
-    Time twoAM = { 2, 0 };
-    RUN_TEST("Activite de la veille pas encore finie a 00:30 -> PAS DE RETARD",
-             isActivityDelayed(&overnight, today, justAfterMidnight) == 0);
-    RUN_TEST("Activite de la veille finie a 01:00, il est 02:00 -> RETARD",
-             isActivityDelayed(&overnight, today, twoAM) == 1);
-}
-
-static void test_dynamic_array_and_persistence(void)
-{
-    printf("\n=== 4. Tests Tableau Dynamique & Persistance Fichier ===\n");
-    ActivityList *list = createActivityList(2);
-    RUN_TEST("Creation liste capacite initiale 2", list != NULL && list->capacity == 2);
-
-    /* Ajout de 5 activites pour declencher le realloc automatique */
-    for (int i = 1; i <= 5; i++) {
-        Activity a = {
-            .id = 0,
-            .type = TYPE_TASK,
-            .title = "Tache test",
-            .description = "Desc test",
-            .date = { i, 1, 2026 },
-            .start = { 9, 0 },
-            .duration = 30,
-            .priority = PRIORITY_MEDIUM,
-            .status = STATUS_PLANNED
-        };
-        addActivity(list, a);
-    }
-    RUN_TEST("Capacite a grandi (realloc)", list->capacity >= 5 && list->count == 5);
-    RUN_TEST("IDs auto-incrementes", list->items[0].id == 1 && list->items[4].id == 5);
-
-    /* Description vide : doit survivre a la sauvegarde / au rechargement */
-    list->items[0].description[0] = '\0';
-
-    /* Sauvegarde dans test_activities.txt */
-    const char *testFile = "test_activities.txt";
-    int saved = saveActivitiesToFile(list, testFile);
-    RUN_TEST("Sauvegarde fichier reussie", saved == 1);
-
-    /* Rechargement dans une nouvelle liste */
-    ActivityList *loadedList = createActivityList(4);
-    int loaded = loadActivitiesFromFile(loadedList, testFile);
-    RUN_TEST("Chargement 5 elements depuis le fichier", loaded == 5);
-    RUN_TEST("Contenu identique apres reload", strcmp(loadedList->items[0].title, "Tache test") == 0);
-    RUN_TEST("Description vide preservee", loadedList->items[0].description[0] == '\0');
-    RUN_TEST("Prochain ID conserve apres rechargement", loadedList->nextId == 6);
-
-    /* Suppression */
-    int removed = removeActivity(loadedList, 1);
-    RUN_TEST("Suppression element ID 1", removed == 1 && loadedList->count == 4);
-    RUN_TEST("Element suivant deplace a l'indice 0", loadedList->items[0].id == 2);
-
-    /* Fichier partiellement corrompu : seules les lignes valides doivent etre chargees */
-    FILE *cf = fopen(testFile, "w");
-    if (cf) {
-        fprintf(cf, "#nextId=10\n");
-        fprintf(cf, "1|1|Ligne valide|OK|10|12|2026|9|0|30|1|1\n");
-        fprintf(cf, "2abc|1|ID corrompu||10|12|2026|9|0|30|1|1\n");
-        fprintf(cf, "-3|1|ID negatif||10|12|2026|9|0|30|1|1\n");
-        fprintf(cf, "4|1|Date impossible||31|2|2026|9|0|30|1|1\n");
-        fprintf(cf, "5|1||Titre vide|10|12|2026|9|0|30|1|1\n");
-        fclose(cf);
-    }
-    ActivityList *corruptList = createActivityList(4);
-    int cLoaded = loadActivitiesFromFile(corruptList, testFile);
-    RUN_TEST("Fichier corrompu : seule 1 ligne valide chargee",
-             cLoaded == 1 && corruptList->count == 1 && corruptList->nextId == 10);
-    freeActivityList(corruptList);
-
-    /* Nettoyage */
-    freeActivityList(list);
-    freeActivityList(loadedList);
-    remove(testFile);
-}
-
-static Activity makeActivity(int id, const char *title, int day, int hour, Status status)
-{
-    Activity a;
-    memset(&a, 0, sizeof(a));
-    a.id = id;
-    a.type = TYPE_TASK;
-    strncpy(a.title, title, TITLE_LEN - 1);
-    a.date.day = day;
-    a.date.month = 5;
-    a.date.year = 2026;
-    a.start.hour = hour;
-    a.start.minute = 0;
-    a.duration = 30;
-    a.priority = PRIORITY_MEDIUM;
-    a.status = status;
+    Activity a = { .id = id, .type = TYPE_TASK, .title = "T", .date = d,
+                   .start = { h, m }, .duration = dur, .priority = PRIORITY_MEDIUM, .status = status };
     return a;
 }
 
-static void test_undo_stack(void)
+static Activity mk(int id, int day, int hour, int status) { return act(id, (Date){ day, 5, 2026 }, hour, 0, 30, status); }
+
+static void test_dates(void)
 {
-    printf("\n=== 5. Tests Pile (Undo) ===\n");
+    printf("\n=== 1. Dates ===\n");
+    CHECK("2024 bissextile", isLeapYear(2024));
+    CHECK("2025 non bissextile", !isLeapYear(2025));
+    CHECK("2000 bissextile", isLeapYear(2000));
+    CHECK("2100 non bissextile", !isLeapYear(2100));
+    CHECK("Fevrier 2024 = 29", daysInMonth(2, 2024) == 29);
+    CHECK("Fevrier 2025 = 28", daysInMonth(2, 2025) == 28);
+    CHECK("Avril = 30", daysInMonth(4, 2026) == 30);
+    CHECK("31/12/2026 valide", isValidDate((Date){ 31, 12, 2026 }));
+    CHECK("31/04/2026 invalide", !isValidDate((Date){ 31, 4, 2026 }));
+    CHECK("23:59 valide", isValidTime((Time){ 23, 59 }));
+    CHECK("24:00 invalide", !isValidTime((Time){ 24, 0 }));
 
-    UndoStack stack;
-    UndoRecord record;
-
-    undo_init(&stack);
-    RUN_TEST("Pile vide : pop echoue", undo_pop(&stack, &record) == 0);
-    RUN_TEST("Pile vide : count = 0", undo_count(&stack) == 0);
-
-    Activity a = makeActivity(1, "A", 10, 9, STATUS_PLANNED);
-    Activity b = makeActivity(2, "B", 10, 10, STATUS_PLANNED);
-    Activity c = makeActivity(3, "C", 10, 11, STATUS_PLANNED);
-
-    undo_push_add(&stack, &a);
-    undo_push_add(&stack, &b);
-    undo_push_add(&stack, &c);
-    RUN_TEST("Pile : count = 3", undo_count(&stack) == 3);
-
-    undo_pop(&stack, &record);
-    RUN_TEST("LIFO : le dernier empile sort en premier (ID 3)", record.after.id == 3);
-    undo_pop(&stack, &record);
-    RUN_TEST("LIFO : puis ID 2", record.after.id == 2);
-
-    undo_clear(&stack);
-    RUN_TEST("Pile videe : count = 0", undo_count(&stack) == 0);
-    undo_clear(&stack);
-    RUN_TEST("Double clear sans plantage", undo_count(&stack) == 0);
-
-    /* --- Integration : annulation d'un ajout --- */
-    ActivityList *list = createActivityList(4);
-    Activity added = makeActivity(0, "Ajout", 12, 9, STATUS_PLANNED);
-    int newId = addActivity(list, added);
-    added.id = newId;
-    undo_push_add(&stack, &added);
-    RUN_TEST("Undo ADD : l'activite est retiree", undo_last(&stack, list) == 1 && list->count == 0);
-
-    /* --- Integration : annulation d'une suppression --- */
-    added.id = 0;
-    newId = addActivity(list, added);
-    Activity deleted = *findActivityById(list, newId);
-    undo_push_delete(&stack, &deleted);
-    removeActivity(list, newId);
-    RUN_TEST("Undo DELETE : l'activite est restauree",
-             undo_last(&stack, list) == 1 &&
-             findActivityById(list, deleted.id) != NULL);
-
-    /* --- Integration : annulation d'une modification --- */
-    Activity *target = findActivityById(list, deleted.id);
-    Activity before = *target;
-    strcpy(target->title, "Titre modifie");
-    Activity after = *target;
-    undo_push_modify(&stack, &before, &after);
-    RUN_TEST("Undo MODIFY : le titre precedent est restaure",
-             undo_last(&stack, list) == 1 &&
-             strcmp(findActivityById(list, before.id)->title, before.title) == 0);
-
-    RUN_TEST("Undo sur pile vide retourne 0", undo_last(&stack, list) == 0);
-
-    freeActivityList(list);
-    undo_clear(&stack);
+    Date lun = { 7, 12, 2026 };
+    CHECK("Vendredi meme semaine que lundi", isDateInWeek((Date){ 11, 12, 2026 }, lun));
+    CHECK("Dimanche meme semaine que lundi", isDateInWeek((Date){ 13, 12, 2026 }, lun));
+    CHECK("Lundi suivant hors semaine", !isDateInWeek((Date){ 14, 12, 2026 }, lun));
+    CHECK("Dimanche precedent hors semaine", !isDateInWeek((Date){ 6, 12, 2026 }, lun));
+    CHECK("Date invalide refusee", !isDateInWeek((Date){ 31, 2, 2026 }, lun));
+    CHECK("dateToSerial(01/01/1970) == 0", dateToSerial((Date){ 1, 1, 1970 }) == 0);
+    CHECK("28/02 -> 01/03/2024 = 2 jours",
+          dateToSerial((Date){ 1, 3, 2024 }) - dateToSerial((Date){ 28, 2, 2024 }) == 2);
 }
 
-static void test_reminder_queue(void)
+static void test_conflicts(void)
 {
-    printf("\n=== 6. Tests File (Rappels FIFO) ===\n");
+    printf("\n=== 2. Conflits ===\n");
+    Date d = { 10, 5, 2026 }, next = { 11, 5, 2026 };
+    Activity a1 = act(1, d, 10, 0, 60, STATUS_PLANNED);
+    Activity a2 = act(2, d, 10, 30, 45, STATUS_PLANNED);
+    Activity a3 = act(3, d, 11, 0, 30, STATUS_PLANNED);
+    Activity a4 = act(4, d, 10, 0, 60, STATUS_CANCELLED);
+    Activity a5 = act(5, next, 10, 0, 60, STATUS_PLANNED);
+    Activity night = act(6, d, 23, 30, 120, STATUS_PLANNED);
+    Activity early = act(7, next, 0, 30, 30, STATUS_PLANNED);
+    Activity toMidnight = act(8, d, 23, 0, 60, STATUS_PLANNED);
+    Activity fromMidnight = act(9, next, 0, 0, 60, STATUS_PLANNED);
 
-    ReminderQueue queue;
+    CHECK("Chevauchement partiel", hasConflict(&a1, &a2));
+    CHECK("Consecutives : pas de conflit", !hasConflict(&a1, &a3));
+    CHECK("Annulee : pas de conflit", !hasConflict(&a1, &a4));
+    CHECK("Autre jour : pas de conflit", !hasConflict(&a1, &a5));
+    CHECK("Avec elle-meme : pas de conflit", !hasConflict(&a1, &a1));
+    CHECK("A cheval sur minuit : conflit", hasConflict(&night, &early));
+    CHECK("Fin a minuit / debut a minuit : pas de conflit", !hasConflict(&toMidnight, &fromMidnight));
+}
+
+static void test_delays(void)
+{
+    printf("\n=== 3. Retards ===\n");
+    Date today = { 7, 12, 2026 }, yesterday = { 6, 12, 2026 };
+    Time now = { 14, 0 };
+    Activity past = act(1, yesterday, 14, 0, 60, STATUS_PLANNED);
+    Activity done = past, cancelled = past;
+    done.status = STATUS_DONE;
+    cancelled.status = STATUS_CANCELLED;
+    Activity earlier = act(2, today, 13, 0, 30, STATUS_IN_PROGRESS);
+    Activity future = act(3, today, 15, 0, 60, STATUS_PLANNED);
+    Activity overnight = act(4, yesterday, 23, 0, 120, STATUS_PLANNED);
+
+    CHECK("Passee + planifiee -> retard", isDelayed(&past, today, now));
+    CHECK("Passee + terminee -> pas de retard", !isDelayed(&done, today, now));
+    CHECK("Passee + annulee -> pas de retard", !isDelayed(&cancelled, today, now));
+    CHECK("Fin passee aujourd'hui -> retard", isDelayed(&earlier, today, now));
+    CHECK("Future -> pas de retard", !isDelayed(&future, today, now));
+    CHECK("Veille pas finie a 00:30 -> pas de retard", !isDelayed(&overnight, today, (Time){ 0, 30 }));
+    CHECK("Veille finie a 01:00, 02:00 -> retard", isDelayed(&overnight, today, (Time){ 2, 0 }));
+}
+
+static void test_list_and_file(void)
+{
+    printf("\n=== 4. Tableau dynamique & fichier ===\n");
+    const char *file = "test_activities.txt";
+    ActivityList l = {0};
+    for (int i = 1; i <= 20; i++) addActivity(&l, act(0, (Date){ i, 1, 2026 }, 9, 0, 30, STATUS_PLANNED));
+    CHECK("Realloc : 20 elements", l.count == 20 && l.capacity >= 20);
+    CHECK("IDs auto-incrementes", l.items[0].id == 1 && l.items[19].id == 20);
+    CHECK("ID deja pris remplace", addActivity(&l, act(3, (Date){ 1, 1, 2026 }, 10, 0, 30, 1)) == 21);
+
+    l.items[0].description[0] = '\0';
+    CHECK("Sauvegarde", saveActivities(&l, file));
+
+    ActivityList r = {0};
+    int ign;
+    CHECK("Chargement 21 elements", loadActivities(&r, file, &ign) == 21 && ign == 0);
+    CHECK("Contenu identique", strcmp(r.items[0].title, "T") == 0 && r.items[5].date.day == 6);
+    CHECK("Description vide preservee", r.items[0].description[0] == '\0');
+    CHECK("Dernier ID conserve", r.lastId == 21);
+    CHECK("Suppression ID 1", removeActivity(&r, 1) && r.count == 20 && r.items[0].id == 2);
+    CHECK("Suppression ID inexistant", !removeActivity(&r, 999));
+
+    FILE *f = fopen(file, "w");
+    fprintf(f, "#nextId=10\n"
+               "1|1|Ligne valide|OK|10|12|2026|9|0|30|1|1\n"
+               "2abc|1|ID corrompu||10|12|2026|9|0|30|1|1\n"
+               "-3|1|ID negatif||10|12|2026|9|0|30|1|1\n"
+               "4|1|Date impossible||31|2|2026|9|0|30|1|1\n"
+               "5|1||Titre vide|10|12|2026|9|0|30|1|1\n"
+               "6|1|Trop de champs||10|12|2026|9|0|30|1|1|9\n"
+               "7|1|Pas assez|10|12|2026|9|0|30|1|1\n"
+               "1|1|ID en double|X|11|12|2026|9|0|30|1|1\n"
+               "8|1|ligne VALIDE|Doublon|10|12|2026|9|0|30|1|1\n");
+    fclose(f);
+    ActivityList c = {0};
+    CHECK("Fichier corrompu : 1 ligne chargee, 8 ignorees",
+          loadActivities(&c, file, &ign) == 1 && ign == 8 && c.lastId == 9);
+    CHECK("Fichier absent : 0 sans erreur", loadActivities(&c, "absent.txt", &ign) == 0 && ign == 0);
+
+    freeList(&l);
+    freeList(&r);
+    freeList(&c);
+    remove(file);
+}
+
+static void test_duplicates(void)
+{
+    printf("\n=== 5. Doublons ===\n");
+    ActivityList l = {0};
+    Activity a = mk(0, 10, 9, STATUS_PLANNED);
+    strcpy(a.title, "Reunion");
+    a.id = addActivity(&l, a);
+    Activity b = a;
+    b.id = 0;
+    strcpy(b.title, "REUNION");
+    CHECK("Meme titre (casse ignoree), date et heure -> doublon", findDuplicate(&l, &b) != NULL);
+    CHECK("Une activite n'est pas son propre doublon", findDuplicate(&l, &a) == NULL);
+    b.start.hour = 10;
+    CHECK("Heure differente -> pas de doublon", findDuplicate(&l, &b) == NULL);
+    strcpy(b.title, "Autre");
+    b.start.hour = 9;
+    CHECK("Titre different -> pas de doublon", findDuplicate(&l, &b) == NULL);
+    freeList(&l);
+}
+
+static void test_undo(void)
+{
+    printf("\n=== 6. Pile (undo) ===\n");
+    UndoNode *s = NULL, rec;
+    CHECK("Pile vide : pop echoue", !undo_pop(&s, &rec));
+    CHECK("Pile vide : count = 0", undo_count(s) == 0);
+
+    Activity a = mk(1, 10, 9, STATUS_PLANNED), b = mk(2, 10, 10, STATUS_PLANNED), c = mk(3, 10, 11, STATUS_PLANNED);
+    undo_push(&s, ACT_ADD, NULL, &a);
+    undo_push(&s, ACT_ADD, NULL, &b);
+    undo_push(&s, ACT_ADD, NULL, &c);
+    CHECK("count = 3", undo_count(s) == 3);
+    undo_pop(&s, &rec);
+    CHECK("LIFO : ID 3 d'abord", rec.after.id == 3);
+    undo_pop(&s, &rec);
+    CHECK("LIFO : puis ID 2", rec.after.id == 2);
+    undo_clear(&s);
+    CHECK("Clear", s == NULL && undo_count(s) == 0);
+
+    ActivityList l = {0};
+    Activity x = mk(0, 12, 9, STATUS_PLANNED);
+    x.id = addActivity(&l, x);
+    undo_push(&s, ACT_ADD, NULL, &x);
+    CHECK("Undo ADD retire l'activite", undo_last(&s, &l) == 1 && l.count == 0);
+
+    x.id = addActivity(&l, x);
+    undo_push(&s, ACT_DELETE, &x, NULL);
+    removeActivity(&l, x.id);
+    CHECK("Undo DELETE restaure avec le meme ID", undo_last(&s, &l) == 1 && findActivity(&l, x.id));
+
+    Activity *t = findActivity(&l, x.id), before = *t;
+    strcpy(t->title, "Modifie");
+    undo_push(&s, ACT_MODIFY, &before, t);
+    CHECK("Undo MODIFY restaure le titre",
+          undo_last(&s, &l) == 1 && strcmp(findActivity(&l, x.id)->title, before.title) == 0);
+    CHECK("Undo sur pile vide -> 0", undo_last(&s, &l) == 0);
+    freeList(&l);
+}
+
+static void test_queue(void)
+{
+    printf("\n=== 7. File (rappels) ===\n");
+    ReminderQueue q = {0};
     Activity out;
+    CHECK("File vide : dequeue echoue", !dequeue(&q, &out));
 
-    reminder_queue_init(&queue);
-    RUN_TEST("File vide : dequeue echoue", reminder_dequeue(&queue, &out) == 0);
-    RUN_TEST("File vide : count = 0", reminder_queue_count(&queue) == 0);
+    Activity a = mk(1, 10, 9, STATUS_PLANNED), b = mk(2, 10, 10, STATUS_PLANNED), c = mk(3, 10, 11, STATUS_PLANNED);
+    enqueue(&q, &a);
+    enqueue(&q, &b);
+    enqueue(&q, &c);
+    CHECK("count = 3", q.count == 3);
+    dequeue(&q, &out);
+    CHECK("FIFO : ID 1 d'abord", out.id == 1);
+    dequeue(&q, &out);
+    CHECK("FIFO : puis ID 2", out.id == 2);
+    dequeue(&q, &out);
+    CHECK("FIFO : puis ID 3", out.id == 3);
+    CHECK("Vide : front/rear NULL", !q.front && !q.rear && q.count == 0);
 
-    Activity a = makeActivity(1, "Un", 10, 9, STATUS_PLANNED);
-    Activity b = makeActivity(2, "Deux", 10, 10, STATUS_PLANNED);
-    Activity c = makeActivity(3, "Trois", 10, 11, STATUS_PLANNED);
+    ActivityList l = {0};
+    addActivity(&l, mk(1, 12, 14, STATUS_PLANNED));
+    addActivity(&l, mk(2, 10, 9, STATUS_DONE));
+    addActivity(&l, mk(3, 11, 8, STATUS_PLANNED));
+    addActivity(&l, mk(4, 10, 7, STATUS_CANCELLED));
+    addActivity(&l, mk(5, 10, 8, STATUS_IN_PROGRESS));
+    CHECK("Build : 3 retenues sur 5", queue_build(&q, &l) == 3);
+    dequeue(&q, &out);
+    CHECK("Build : ID 5 d'abord", out.id == 5);
+    dequeue(&q, &out);
+    CHECK("Build : puis ID 3", out.id == 3);
+    dequeue(&q, &out);
+    CHECK("Build : puis ID 1", out.id == 1);
 
-    reminder_enqueue(&queue, &a);
-    reminder_enqueue(&queue, &b);
-    reminder_enqueue(&queue, &c);
-    RUN_TEST("File : count = 3", reminder_queue_count(&queue) == 3);
-
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("FIFO : le premier entre sort en premier (ID 1)", out.id == 1);
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("FIFO : puis ID 2", out.id == 2);
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("FIFO : puis ID 3", out.id == 3);
-    RUN_TEST("File vide : front et rear remis a NULL",
-             queue.front == NULL && queue.rear == NULL && queue.count == 0);
-
-    /* --- Construction : tri chronologique + exclusion des terminees/annulees --- */
-    ActivityList *list = createActivityList(8);
-    addActivity(list, makeActivity(1, "Jour 12", 12, 14, STATUS_PLANNED));
-    addActivity(list, makeActivity(2, "Terminee", 10, 9, STATUS_DONE));
-    addActivity(list, makeActivity(3, "Jour 11", 11, 8, STATUS_PLANNED));
-    addActivity(list, makeActivity(4, "Annulee", 10, 7, STATUS_CANCELLED));
-    addActivity(list, makeActivity(5, "Jour 10", 10, 8, STATUS_IN_PROGRESS));
-
-    int built = reminder_queue_build(&queue, list);
-    RUN_TEST("Build : 3 activites retenues sur 5", built == 3);
-    RUN_TEST("Build : count = 3", reminder_queue_count(&queue) == 3);
-
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("Build : la plus ancienne d'abord (10/05 08:00, ID 5)", out.id == 5);
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("Build : puis 11/05 (ID 3)", out.id == 3);
-    reminder_dequeue(&queue, &out);
-    RUN_TEST("Build : puis 12/05 (ID 1)", out.id == 1);
-
-    /* Un rebuild doit vider l'ancienne file. */
-    reminder_enqueue(&queue, &a);
-    reminder_queue_build(&queue, list);
-    RUN_TEST("Rebuild : l'ancienne file est remplacee", reminder_queue_count(&queue) == 3);
-
-    reminder_queue_clear(&queue);
-    RUN_TEST("File videe : count = 0", reminder_queue_count(&queue) == 0);
-
-    freeActivityList(list);
+    enqueue(&q, &a);
+    CHECK("Rebuild remplace l'ancienne file", queue_build(&q, &l) == 3);
+    queue_clear(&q);
+    CHECK("Clear", q.count == 0 && !q.front);
+    freeList(&l);
 }
 
 int main(void)
 {
-    printf("====================================================\n");
-    printf("       EXECUTION DE LA SUITE DE TESTS UNITAIRES     \n");
-    printf("====================================================\n");
-
-    test_date_utils();
-    test_conflict_detection();
-    test_delay_detection();
-    test_dynamic_array_and_persistence();
-    test_undo_stack();
-    test_reminder_queue();
-
-    printf("\n====================================================\n");
-    printf(" RESULTATS : %d / %d tests reussis (%.1f%%)\n",
-           passCount, testCount, (passCount * 100.0) / testCount);
-    printf("====================================================\n");
-
-    return (passCount == testCount) ? 0 : 1;
+    test_dates();
+    test_conflicts();
+    test_delays();
+    test_list_and_file();
+    test_duplicates();
+    test_undo();
+    test_queue();
+    printf("\nRESULTATS : %d / %d tests reussis\n", passed, total);
+    return passed != total;
 }

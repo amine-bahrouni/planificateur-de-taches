@@ -4,8 +4,6 @@
 # Object files
 *.o
 
-# Runtime data
-activities.txt
-
-# Test artifacts
+# Fichiers temporaires (sauvegarde, tests)
+*.tmp
 test_activities.txt

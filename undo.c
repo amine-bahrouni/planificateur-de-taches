@@ -1,131 +1,59 @@
 #include "undo.h"
 #include <stdlib.h>
-#include <string.h>
 
-void undo_init(UndoStack *s)
+int undo_push(UndoNode **s, int type, const Activity *before, const Activity *after)
 {
-    if (s)
-        s->top = NULL;
-}
-
-void undo_clear(UndoStack *s)
-{
-    if (!s) return;
-
-    UndoNode *current = s->top;
-    while (current) {
-        UndoNode *next = current->next;
-        free(current);
-        current = next;
-    }
-    s->top = NULL;
-}
-
-int undo_push(UndoStack *s, UndoRecord record)
-{
-    if (!s) return 0;
-
-    UndoNode *node = (UndoNode *)malloc(sizeof(UndoNode));
-    if (!node) return 0;
-
-    node->data = record;
-    node->next = s->top;
-    s->top = node;
+    UndoNode *n = calloc(1, sizeof *n);
+    if (!n) return 0;
+    n->type = type;
+    if (before) n->before = *before;
+    if (after)  n->after = *after;
+    n->next = *s;          /* empile en tete */
+    *s = n;
     return 1;
 }
 
-int undo_push_add(UndoStack *s, const Activity *added)
+int undo_pop(UndoNode **s, UndoNode *out)
 {
-    if (!added) return 0;
-
-    UndoRecord r;
-    memset(&r, 0, sizeof(r));
-    r.type = ACT_ADD;
-    r.after = *added;
-    return undo_push(s, r);
-}
-
-int undo_push_delete(UndoStack *s, const Activity *deleted)
-{
-    if (!deleted) return 0;
-
-    UndoRecord r;
-    memset(&r, 0, sizeof(r));
-    r.type = ACT_DELETE;
-    r.before = *deleted;
-    return undo_push(s, r);
-}
-
-int undo_push_modify(UndoStack *s, const Activity *before, const Activity *after)
-{
-    if (!before || !after) return 0;
-
-    UndoRecord r;
-    memset(&r, 0, sizeof(r));
-    r.type = ACT_MODIFY;
-    r.before = *before;
-    r.after = *after;
-    return undo_push(s, r);
-}
-
-int undo_pop(UndoStack *s, UndoRecord *out)
-{
-    if (!s || !s->top) return 0;
-
-    UndoNode *node = s->top;
-    if (out)
-        *out = node->data;
-
-    s->top = node->next;
-    free(node);
+    UndoNode *n = *s;
+    if (!n) return 0;
+    *out = *n;
+    *s = n->next;          /* depile en tete */
+    free(n);
     return 1;
 }
 
-int undo_count(const UndoStack *s)
+int undo_count(const UndoNode *s)
 {
-    if (!s) return 0;
-
-    int count = 0;
-    for (const UndoNode *n = s->top; n != NULL; n = n->next)
-        count++;
-    return count;
+    int c = 0;
+    for (; s; s = s->next) c++;
+    return c;
 }
 
-int undo_last(UndoStack *s, ActivityList *list)
+void undo_clear(UndoNode **s)
 {
-    UndoRecord r;
-    if (!list || !undo_pop(s, &r))
-        return 0;
+    UndoNode r;
+    while (undo_pop(s, &r)) {}
+}
 
+/* Applique l'operation inverse, sans re-empiler. */
+int undo_last(UndoNode **s, ActivityList *l)
+{
+    UndoNode r;
+    if (!undo_pop(s, &r)) return 0;
+
+    Activity *cur;
     switch (r.type) {
     case ACT_ADD:
-        /* L'ajout est annule en supprimant l'activite ajoutee. */
-        return removeActivity(list, r.after.id) ? 1 : -1;
-
-    case ACT_DELETE: {
-        /* La suppression est annulee en reinserant l'activite avec son ID d'origine. */
-        if (findActivityById(list, r.before.id) != NULL)
-            return -1;
-
-        int id = addActivity(list, r.before);
-        if (id != r.before.id)
-            return -1;
-
-        sortActivitiesChronological(list);
-        return 1;
+        return removeActivity(l, r.after.id) ? 1 : -1;
+    case ACT_DELETE:   /* reinsertion avec l'ID d'origine */
+        if (findActivity(l, r.before.id) || addActivity(l, r.before) != r.before.id) return -1;
+        break;
+    case ACT_MODIFY:
+        if (!(cur = findActivity(l, r.before.id))) return -1;
+        *cur = r.before;
+        break;
     }
-
-    case ACT_MODIFY: {
-        /* La modification est annulee en restaurant l'etat precedent. */
-        Activity *current = findActivityById(list, r.before.id);
-        if (!current)
-            return -1;
-
-        *current = r.before;
-        sortActivitiesChronological(list);
-        return 1;
-    }
-    }
-
-    return -1;
+    sortActivities(l);
+    return 1;
 }

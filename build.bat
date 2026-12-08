@@ -1,13 +1,11 @@
 @echo off
-setlocal
+rem build.bat       -> compile planificateur.exe
+rem build.bat test  -> compile et lance les tests unitaires
+set FLAGS=-Wall -Wextra -Wpedantic -std=c11 -O2
+set MODULES=date.c activity.c storage.c undo.c reminder.c
 
-gcc -Wall -Wextra -std=c11 -O2 main_simple.c activity.c date_utils.c storage.c undo.c reminder.c -o planificateur.exe
-if errorlevel 1 (
-    echo.
-    echo Echec de la compilation.
-    exit /b 1
+if /i "%1"=="test" (
+    gcc %FLAGS% tests.c %MODULES% -o tests.exe && .\tests.exe
+) else (
+    gcc %FLAGS% main.c ui.c view.c input.c %MODULES% -o planificateur.exe && echo Compilation reussie : planificateur.exe
 )
-
-echo Compilation reussie : planificateur.exe
-echo Lancez l'application avec : planificateur.exe
-endlocal

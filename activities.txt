@@ -1,0 +1,13 @@
+#nextId=13
+2|2|Dentiste|Cabinet du centre-ville|3|12|2026|9|30|30|2|3
+1|1|Rendre le rapport de BD|Depot sur Classroom|5|12|2026|14|0|120|3|1
+3|2|Match de foot|Annule pour cause de pluie|7|12|2026|16|0|90|1|4
+4|1|Ranger la chambre||8|12|2026|21|0|60|1|1
+5|2|Reunion projet C|Salle B12, avec le groupe|9|12|2026|10|0|90|3|1
+6|2|Appel avec le tuteur|Point sur le mini-projet|9|12|2026|11|0|30|2|1
+7|1|Reviser l'examen d'algo|Chapitres arbres et graphes|10|12|2026|18|0|120|3|2
+8|1|Courses|Lait, pain, fruits|12|12|2026|17|0|45|1|1
+11|1|Pousser le projet sur GitHub|Puis deposer le lien sur Classroom|14|12|2026|22|0|30|3|1
+9|2|Soutenance mini-projet|Presentation orale du planificateur|15|12|2026|8|30|30|3|1
+10|2|Diner d'anniversaire|Chez Sarra|20|12|2026|20|0|180|2|1
+12|1|Inscription semestre 2|Bureau de la scolarite|5|1|2027|10|0|60|2|1
