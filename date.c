@@ -18,7 +18,7 @@ int isValidDate(Date d)
 
 int isValidTime(Time t) { return t.hour >= 0 && t.hour < 24 && t.minute >= 0 && t.minute < 60; }
 
-/* Algorithme days_from_civil (Howard Hinnant) */
+/* Algorithme days_from_civil (Howard Hinnant) : jours depuis 1970 */
 long dateToSerial(Date d)
 {
     long y = d.year - (d.month <= 2);
@@ -30,7 +30,7 @@ long dateToSerial(Date d)
 
 long toMinutes(Date d, Time t) { return dateToSerial(d) * 1440 + t.hour * 60 + t.minute; }
 
-/* Le 01/01/1970 (serial 0) etait un jeudi : (serial + 3) % 7 donne 0 = lundi. */
+/* 01/01/1970 (serial 0) = jeudi : (serial + 3) % 7 -> 0 = lundi */
 int dayOfWeek(Date d)
 {
     return (int)((dateToSerial(d) + 3) % 7 + 7) % 7;

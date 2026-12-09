@@ -23,7 +23,8 @@ int removeActivity(ActivityList *l, int id)
     Activity *a = findActivity(l, id);
     if (!a) return 0;
     int i = (int)(a - l->items);
-    memmove(a, a + 1, sizeof(Activity) * (size_t)(l->count - i - 1));
+    for (int k = i; k < l->count - 1; k++)
+        l->items[k] = l->items[k + 1];    
     l->count--;
     return 1;
 }
@@ -35,16 +36,21 @@ Activity *findActivity(ActivityList *l, int id)
     return NULL;
 }
 
-static int byStart(const void *p, const void *q)
-{
-    const Activity *a = p, *b = q;
-    long x = toMinutes(a->date, a->start), y = toMinutes(b->date, b->start);
-    return (x > y) - (x < y);
+static long startKey(const Activity *a) {
+    return toMinutes(a->date, a->start);
 }
 
-void sortActivities(ActivityList *l)
-{
-    if (l->count > 1) qsort(l->items, (size_t)l->count, sizeof(Activity), byStart);
+void sortActivities(ActivityList *l) {
+    for (int i = 1; i < l->count; i++) {
+        Activity cur = l->items[i];          // copie de l'element a inserer
+        long key = startKey(&cur);
+        int j = i - 1;
+        while (j >= 0 && startKey(&l->items[j]) > key) {
+            l->items[j + 1] = l->items[j];   // decale les elements plus grands vers la droite
+            j--;
+        }
+        l->items[j + 1] = cur;               // place l'element dans le trou
+    }
 }
 
 void freeList(ActivityList *l)
