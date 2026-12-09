@@ -1,4 +1,6 @@
-/* Planificateur de taches et de rendez-vous - menu interactif */
+/* main.c : point d'entree, boucle principale, etat global
+   Charge activities.txt, menu interactif, dispatch actions[10],
+   sauvegarde auto apres chaque action, nettoyage a la sortie. */
 #include <stdio.h>
 #include "activity.h"
 #include "input.h"
@@ -15,6 +17,7 @@ static Time now;
 
 /* ---------- Outils ---------- */
 
+/* Compte les activites en retard */
 static int countDelays(void)
 {
     int n = 0;
@@ -22,6 +25,7 @@ static int countDelays(void)
     return n;
 }
 
+/* Compte les paires d'activites en conflit */
 static int countConflicts(void)
 {
     int n = 0;
@@ -59,12 +63,14 @@ static int checkActivity(const Activity *a)
     return !conflicts || readInt("Enregistrer malgré le conflit ? (1 = oui, 2 = non) : ", 1, 2) == 1;
 }
 
+/* Empile une action pour l'annulation */
 static void pushUndo(int type, const Activity *before, const Activity *after)
 {
     if (!undo_push(&undo, type, before, after))
         ui_warn("Mémoire insuffisante : cette action ne pourra pas être annulée.");
 }
 
+/* Demande un ID et retourne l'activite correspondante */
 static Activity *askActivity(const char *prompt)
 {
     int id = readInt(prompt, 0, 1000000);
@@ -75,6 +81,7 @@ static Activity *askActivity(const char *prompt)
 
 /* ---------- Modules obligatoires ---------- */
 
+/* Ajoute une activite (tache ou rendez-vous) */
 static void doAdd(void)
 {
     Activity a = {0};
@@ -97,6 +104,7 @@ static void doAdd(void)
     ui_ok("Activité #%d enregistrée.", a.id);
 }
 
+/* Consulte les activites avec filtres */
 static void doList(void)
 {
     static const char *const names[] = { "", "Toutes les activités", "Aujourd'hui", "Cette semaine",
@@ -128,6 +136,7 @@ static void doList(void)
            shown, shown > 1 ? "s" : "");
 }
 
+/* Modifie un champ d'une activite */
 static void doModify(void)
 {
     screen("Modifier une activité");
@@ -155,6 +164,7 @@ static void doModify(void)
     ui_ok("Modification enregistrée.");
 }
 
+/* Supprime une activite apres confirmation */
 static void doDelete(void)
 {
     screen("Supprimer une activité");
@@ -192,6 +202,7 @@ static void doStatus(void)
     ui_ok("Nouvel état : %s", STATUS_LABELS[s]);
 }
 
+/* Affiche retards et conflits */
 static void doAudit(void)
 {
     screen(NULL);
@@ -294,6 +305,7 @@ static void doRemind(void)
 
 /* ---------- Ecran d'accueil ---------- */
 
+/* Affiche une ligne de menu (deux colonnes) */
 static void menuRow(int k1, const char *l1, int k2, const char *l2)
 {
     char left[128];
@@ -301,6 +313,7 @@ static void menuRow(int k1, const char *l1, int k2, const char *l2)
     ui_box_row("%s%*s" C_KEY " %d " THEME " %s", left, 36 - ui_width(left), "", k2, l2);
 }
 
+/* Ecran d'accueil : prochaines activites + menu */
 static void home(const char *notice)
 {
     screen(NULL);
@@ -329,6 +342,7 @@ static void home(const char *notice)
 
 /* ---------- Programme principal ---------- */
 
+/* Point d'entree : charge, boucle de menu, sauvegarde, nettoyage */
 int main(void)
 {
     char notice[256] = "";

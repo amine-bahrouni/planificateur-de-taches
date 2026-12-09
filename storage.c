@@ -1,3 +1,6 @@
+/* storage.c : persistence des donnees
+   Sauvegarde/chargement activities.txt (format pipe), ecriture atomique via .tmp,
+   validation stricte au chargement, ignore lignes corrompues. */
 #include "storage.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +9,7 @@
 /* Format : ligne "#nextId=N" puis une activite par ligne :
    id|type|titre|description|jour|mois|annee|heure|minute|duree|priorite|etat */
 
+/* Sauvegarde atomique : ecrit .tmp puis rename */
 int saveActivities(const ActivityList *l, const char *file)
 {
     char tmp[260];
@@ -23,11 +27,12 @@ int saveActivities(const ActivityList *l, const char *file)
     int err = ferror(f);
     if (fclose(f) != 0 || err) { remove(tmp); return 0; }
 
-    /* L'ancien fichier n'est remplace que si l'ecriture complete a reussi. */
+    /* Remplace l'ancien fichier seulement si ecriture reussie */
     remove(file);
     return rename(tmp, file) == 0;
 }
 
+/* Convertit chaine en entier strict (pas de caracteres en trop) */
 static int toInt(const char *s, int *out)
 {
     char *end;
@@ -35,6 +40,7 @@ static int toInt(const char *s, int *out)
     return end != s && *end == '\0';
 }
 
+/* Charge activites depuis fichier, ignore lignes invalides */
 int loadActivities(ActivityList *l, const char *file, int *ignored)
 {
     *ignored = 0;
@@ -52,7 +58,7 @@ int loadActivities(ActivityList *l, const char *file, int *ignored)
             continue;
         }
 
-        /* Decoupage sur '|' (les champs vides sont conserves). */
+        /* Decoupage sur '|' (champs vides conserves) */
         char *fld[12], *p = line;
         n = 0;
         for (fld[n++] = p; n < 12 && (p = strchr(p, '|')); fld[n++] = ++p) *p = '\0';

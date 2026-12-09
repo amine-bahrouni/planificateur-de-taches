@@ -1,8 +1,11 @@
+/* activity.c : modele activite et regles metier
+   Structure Activity, liste dynamique, tri, detection retards/conflits/doublons. */
 #include "activity.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
+/* Ajoute une activite (realloc si necessaire), assigne ID unique */
 int addActivity(ActivityList *l, Activity a)
 {
     if (l->count == l->capacity) {
@@ -18,6 +21,7 @@ int addActivity(ActivityList *l, Activity a)
     return a.id;
 }
 
+/* Supprime une activite par ID (decale les elements) */
 int removeActivity(ActivityList *l, int id)
 {
     Activity *a = findActivity(l, id);
@@ -29,6 +33,7 @@ int removeActivity(ActivityList *l, int id)
     return 1;
 }
 
+/* Recherche activite par ID (retourne pointeur ou NULL) */
 Activity *findActivity(ActivityList *l, int id)
 {
     for (int i = 0; i < l->count; i++)
@@ -36,10 +41,12 @@ Activity *findActivity(ActivityList *l, int id)
     return NULL;
 }
 
+/* Cle de tri : minutes absolues de debut */
 static long startKey(const Activity *a) {
     return toMinutes(a->date, a->start);
 }
 
+/* Tri par insertion chronologique (minutes absolues) */
 void sortActivities(ActivityList *l) {
     for (int i = 1; i < l->count; i++) {
         Activity cur = l->items[i];          // copie de l'element a inserer
@@ -53,20 +60,21 @@ void sortActivities(ActivityList *l) {
     }
 }
 
+/* Libere memoire et reinitialise la liste */
 void freeList(ActivityList *l)
 {
     free(l->items);
     *l = (ActivityList){0};
 }
 
-/* En retard : fin passee et ni terminee ni annulee. */
+/* Verifie retard : fin passee et ni terminee ni annulee */
 int isDelayed(const Activity *a, Date d, Time t)
 {
     if (a->status == STATUS_DONE || a->status == STATUS_CANCELLED) return 0;
     return toMinutes(a->date, a->start) + a->duration < toMinutes(d, t);
 }
 
-/* Conflit : chevauchement strict debutA < finB ET debutB < finA, en minutes absolues. */
+/* Verifie conflit : chevauchement strict en minutes absolues */
 int hasConflict(const Activity *a, const Activity *b)
 {
     if (a->id == b->id || a->status == STATUS_CANCELLED || b->status == STATUS_CANCELLED) return 0;
@@ -74,12 +82,14 @@ int hasConflict(const Activity *a, const Activity *b)
     return sa < sb + b->duration && sb < sa + a->duration;
 }
 
+/* Compare deux chaines insensible a la casse */
 static int sameText(const char *s, const char *t)
 {
     while (*s && tolower((unsigned char)*s) == tolower((unsigned char)*t)) s++, t++;
     return *s == *t;
 }
 
+/* Cherche doublon : meme titre (casse ignoree), date et heure */
 const Activity *findDuplicate(const ActivityList *l, const Activity *a)
 {
     for (int i = 0; i < l->count; i++) {

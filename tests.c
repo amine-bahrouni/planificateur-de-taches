@@ -1,3 +1,6 @@
+/* tests.c : suite de tests unitaires (70 tests)
+   Dates, conflits, retards, tableau/fichier, doublons, pile undo, file rappels.
+   Macro CHECK, usines act/mk, retour 0 si tout passe. */
 #include "activity.h"
 #include "reminder.h"
 #include "storage.h"
@@ -7,10 +10,12 @@
 
 static int total, passed;
 
+/* Macro d'assertion : affiche PASS ou FAIL */
 #define CHECK(name, expr) do { total++; \
     if (expr) { passed++; printf("  [PASS] %s\n", name); } \
     else printf("  [FAIL] %s (ligne %d)\n", name, __LINE__); } while (0)
 
+/* Fabrique une activite de test complete */
 static Activity act(int id, Date d, int h, int m, int dur, int status)
 {
     Activity a = { .id = id, .type = TYPE_TASK, .title = "T", .date = d,
@@ -18,8 +23,10 @@ static Activity act(int id, Date d, int h, int m, int dur, int status)
     return a;
 }
 
+/* Raccourci : activite de mai 2026 */
 static Activity mk(int id, int day, int hour, int status) { return act(id, (Date){ day, 5, 2026 }, hour, 0, 30, status); }
 
+/* Tests des dates, semaines et conversions */
 static void test_dates(void)
 {
     printf("\n=== 1. Dates ===\n");
@@ -46,6 +53,7 @@ static void test_dates(void)
           dateToSerial((Date){ 1, 3, 2024 }) - dateToSerial((Date){ 28, 2, 2024 }) == 2);
 }
 
+/* Tests des conflits d'horaires */
 static void test_conflicts(void)
 {
     printf("\n=== 2. Conflits ===\n");
@@ -69,6 +77,7 @@ static void test_conflicts(void)
     CHECK("Fin a minuit / debut a minuit : pas de conflit", !hasConflict(&toMidnight, &fromMidnight));
 }
 
+/* Tests des retards */
 static void test_delays(void)
 {
     printf("\n=== 3. Retards ===\n");
@@ -91,6 +100,7 @@ static void test_delays(void)
     CHECK("Veille finie a 01:00, 02:00 -> retard", isDelayed(&overnight, today, (Time){ 2, 0 }));
 }
 
+/* Tests du tableau dynamique et du fichier */
 static void test_list_and_file(void)
 {
     printf("\n=== 4. Tableau dynamique & fichier ===\n");
@@ -136,6 +146,7 @@ static void test_list_and_file(void)
     remove(file);
 }
 
+/* Tests de detection des doublons */
 static void test_duplicates(void)
 {
     printf("\n=== 5. Doublons ===\n");
@@ -156,6 +167,7 @@ static void test_duplicates(void)
     freeList(&l);
 }
 
+/* Tests de la pile undo */
 static void test_undo(void)
 {
     printf("\n=== 6. Pile (undo) ===\n");
@@ -195,6 +207,7 @@ static void test_undo(void)
     freeList(&l);
 }
 
+/* Tests de la file de rappels */
 static void test_queue(void)
 {
     printf("\n=== 7. File (rappels) ===\n");
@@ -236,6 +249,7 @@ static void test_queue(void)
     freeList(&l);
 }
 
+/* Lance toutes les suites de tests */
 int main(void)
 {
     test_dates();

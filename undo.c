@@ -1,6 +1,10 @@
+/* undo.c : pile LIFO (liste chainee) pour annulation
+   Empile/depile actions (ADD/DELETE/MODIFY), undo_last applique l'operateur inverse
+   sans re-empiler. */
 #include "undo.h"
 #include <stdlib.h>
 
+/* Empile une action (ADD/DELETE/MODIFY) en tete de pile */
 int undo_push(UndoNode **s, int type, const Activity *before, const Activity *after)
 {
     UndoNode *n = calloc(1, sizeof *n);
@@ -13,6 +17,7 @@ int undo_push(UndoNode **s, int type, const Activity *before, const Activity *af
     return 1;
 }
 
+/* Depile l'action en tete, copie dans out */
 int undo_pop(UndoNode **s, UndoNode *out)
 {
     UndoNode *n = *s;
@@ -23,6 +28,7 @@ int undo_pop(UndoNode **s, UndoNode *out)
     return 1;
 }
 
+/* Compte le nombre d'elements dans la pile */
 int undo_count(const UndoNode *s)
 {
     int c = 0;
@@ -30,13 +36,14 @@ int undo_count(const UndoNode *s)
     return c;
 }
 
+/* Vide completement la pile (libere memoire) */
 void undo_clear(UndoNode **s)
 {
     UndoNode r;
     while (undo_pop(s, &r)) {}
 }
 
-/* Applique l'operation inverse, sans re-empiler. */
+/* Annule derniere action : applique operateur inverse sans re-empiler */
 int undo_last(UndoNode **s, ActivityList *l)
 {
     UndoNode r;

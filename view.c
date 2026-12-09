@@ -1,3 +1,6 @@
+/* view.c : affichage des activites
+   En-tete, puces (total/retards/conflits/undo), liste groupee par jour,
+   ligne activite, fiche detaillee. Utilise ui.h pour couleurs. */
 #include "view.h"
 #include "ui.h"
 #include <stdio.h>
@@ -23,8 +26,10 @@ static const char *const DAYS[] = { "Lundi", "Mardi", "Mercredi", "Jeudi", "Vend
 static const char *const MONTHS[] = { "", "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
                                       "août", "septembre", "octobre", "novembre", "décembre" };
 
+/* Icone selon le type (tache ou rendez-vous) */
 static const char *typeIcon(int type) { return type == TYPE_TASK ? C_TASK "◆" THEME : C_APPT "●" THEME; }
 
+/* En-tete : titre et date/heure actuelles */
 void view_header(Date d, Time t)
 {
     char right[64];
@@ -34,6 +39,7 @@ void view_header(Date d, Time t)
     ui_band("◆ PLANIFICATEUR  ·  Tâches & Rendez-vous", right);
 }
 
+/* Ligne de compteurs : total, retards, conflits, annulables */
 void view_chips(int total, int late, int conflicts, int undoable)
 {
     printf("  " C_ACCENT "● %d" THEME " activité%s   ", total, total > 1 ? "s" : "");
@@ -46,8 +52,10 @@ void view_chips(int total, int late, int conflicts, int undoable)
 
 static long lastDay;
 
+/* Prepare l'affichage groupe par jour */
 void view_list_begin(void) { lastDay = -1000000; }
 
+/* Titre de jour (avec aujourd'hui/demain/hier) */
 static void dayHeader(Date d, Date today)
 {
     long diff = dateToSerial(d) - dateToSerial(today);
@@ -56,6 +64,7 @@ static void dayHeader(Date d, Date today)
     printf("\n  %s▌ %s %d %s %d%s" THEME "\n", color, DAYS[dayOfWeek(d)], d.day, MONTHS[d.month], d.year, tag);
 }
 
+/* Element de liste (ajoute un titre si le jour change) */
 void view_list_item(const Activity *a, Date today, Time now)
 {
     long day = dateToSerial(a->date);
@@ -89,6 +98,7 @@ void view_row(const Activity *a, Date today, Time now, int withDate)
     printf("\n");
 }
 
+/* Message quand la liste est vide */
 void view_empty(const char *msg)
 {
     printf("\n    " C_DIM "%s" THEME "\n", msg);
@@ -96,6 +106,7 @@ void view_empty(const char *msg)
 
 /* ---------- Fiche detaillee ---------- */
 
+/* Fiche detaillee d'une activite */
 void view_card(const Activity *a, Date today, Time now, const char *title)
 {
     char head[64], dur[24];

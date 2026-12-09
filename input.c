@@ -1,8 +1,12 @@
+/* input.c : saisies utilisateur securisees
+   fgets + sscanf, jamais de scanf brut. Valide entiers, textes (interdit '|'),
+   dates et heures avec retry jusqu'a entree valide. */
 #include "input.h"
 #include "ui.h"
 #include <stdio.h>
 #include <string.h>
 
+/* Lit une ligne au clavier (fgets securise) */
 void readLine(const char *prompt, char *buf, int len)
 {
     printf("  " C_ACCENT "›" THEME " %s" C_TITLE, prompt);
@@ -15,6 +19,7 @@ void readLine(const char *prompt, char *buf, int len)
     buf[strcspn(buf, "\r\n")] = '\0';
 }
 
+/* Lit un entier dans un intervalle [min, max] */
 int readInt(const char *prompt, int min, int max)
 {
     char line[64], extra;
@@ -27,6 +32,7 @@ int readInt(const char *prompt, int min, int max)
     }
 }
 
+/* Lit un texte, refuse '|' et champ vide si interdit */
 void readText(const char *prompt, char *buf, int len, int allowEmpty)
 {
     for (;;) {
@@ -38,6 +44,7 @@ void readText(const char *prompt, char *buf, int len, int allowEmpty)
     }
 }
 
+/* Lit une date valide (JJ MM AAAA) */
 Date readDate(void)
 {
     char line[64];
@@ -51,6 +58,7 @@ Date readDate(void)
     }
 }
 
+/* Lit une heure valide (HH MM) */
 Time readTime(void)
 {
     char line[64];

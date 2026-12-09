@@ -22,22 +22,22 @@
 
 void ui_init(void);                 /* UTF-8, couleurs, fond */
 void ui_end(void);                  /* restaure le terminal */
-void ui_clear(void);
+void ui_clear(void);                /* efface l'ecran */
 
 int  ui_width(const char *s);       /* largeur visible (ignore les couleurs, compte l'UTF-8) */
 void ui_pad(const char *s, int w);  /* affiche s sur exactement w colonnes (coupe avec ...) */
-void ui_repeat(const char *s, int n);
+void ui_repeat(const char *s, int n);  /* repete un texte n fois */
 
 void ui_band(const char *left, const char *right);   /* bandeau colore pleine largeur */
 void ui_section(const char *title);                  /* titre de section souligne */
-void ui_box_top(const char *title);
-void ui_box_row(const char *fmt, ...);
-void ui_box_bottom(void);
-void ui_bar(int value, int max, int width, const char *color);
+void ui_box_top(const char *title);                  /* haut de boite */
+void ui_box_row(const char *fmt, ...);               /* ligne de boite */
+void ui_box_bottom(void);                            /* bas de boite */
+void ui_bar(int value, int max, int width, const char *color);  /* barre de progression */
 
-void ui_ok(const char *fmt, ...);
-void ui_warn(const char *fmt, ...);
-void ui_err(const char *fmt, ...);
-void ui_pause(void);
+void ui_ok(const char *fmt, ...);    /* message de succes */
+void ui_warn(const char *fmt, ...);  /* message d'avertissement */
+void ui_err(const char *fmt, ...);   /* message d'erreur */
+void ui_pause(void);                 /* attend Entree */
 
 #endif
